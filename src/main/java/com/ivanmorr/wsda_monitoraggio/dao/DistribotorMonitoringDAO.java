@@ -207,7 +207,7 @@ public class DistribotorMonitoringDAO {
     public List<DistributorMonitoring> findDistributorsWithoutHeartbeat(int minutes) {
         String sql = "SELECT * FROM " + TABLE_NAME + 
                      " WHERE status != 'SUSPENDED' " +
-                     " AND (last_heartbeat IS NULL OR last_heartbeat < DATE_SUB(NOW(), INTERVAL ? MINUTE))";
+                     " AND (last_heartbeat IS NULL OR last_heartbeat < NOW() + INTERVAL 1 HOUR - INTERVAL ? MINUTE)";
         
         List<DistributorMonitoring> distributors = new ArrayList<>();
         Connection conn = null;
@@ -223,6 +223,7 @@ public class DistribotorMonitoringDAO {
             }
             
             rs.close();
+            stmt.close();
             stmt.close();
             
         } catch (SQLException e) {

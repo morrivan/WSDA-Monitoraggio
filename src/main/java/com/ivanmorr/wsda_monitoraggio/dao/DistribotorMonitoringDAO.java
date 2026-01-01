@@ -9,22 +9,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class DistribotorMonitoringDAO {
-    
+
     private static final String TABLE_NAME = "monitoraggio_distributori";
-    
-    /**
-     * Salva o aggiorna un distributore nel database
-     * Se l'ID esiste già, aggiorna i dati, altrimenti inserisce un nuovo record
-     */
+
+    // salvo o aggiorna un distributore. Aggiorna se l'id già esiste
     public boolean save(DistributorMonitoring distributor) {
         String checkSql = "SELECT COUNT(*) FROM " + TABLE_NAME + " WHERE id = ?";
-        String insertSql = "INSERT INTO " + TABLE_NAME + " (id, location, latitude, longitude, status, last_heartbeat) VALUES (?, ?, ?, ?, ?, ?)";
-        String updateSql = "UPDATE " + TABLE_NAME + " SET location = ?, latitude = ?, longitude = ?, status = ?, last_heartbeat = ? WHERE id = ?";
-        
+        String insertSql = "INSERT INTO " + TABLE_NAME
+                + " (id, location, latitude, longitude, status, last_heartbeat) VALUES (?, ?, ?, ?, ?, ?)";
+        String updateSql = "UPDATE " + TABLE_NAME
+                + " SET location = ?, latitude = ?, longitude = ?, status = ?, last_heartbeat = ? WHERE id = ?";
+
         Connection conn = null;
         try {
             conn = DatabaseConnection.getConnection();
-            
+
             // Verifica se il distributore esiste già
             PreparedStatement checkStmt = conn.prepareStatement(checkSql);
             checkStmt.setString(1, distributor.getId());
@@ -33,7 +32,7 @@ public class DistribotorMonitoringDAO {
             boolean exists = rs.getInt(1) > 0;
             rs.close();
             checkStmt.close();
-            
+
             if (exists) {
                 // Aggiorna
                 PreparedStatement updateStmt = conn.prepareStatement(updateSql);
@@ -57,9 +56,9 @@ public class DistribotorMonitoringDAO {
                 insertStmt.executeUpdate();
                 insertStmt.close();
             }
-            
+
             return true;
-            
+
         } catch (SQLException e) {
             e.printStackTrace();
             return false;
@@ -67,81 +66,75 @@ public class DistribotorMonitoringDAO {
             DatabaseConnection.closeConnection(conn);
         }
     }
-    
-    /**
-     * Trova un distributore per ID
-     */
+
+    // trova per id
     public DistributorMonitoring findById(String id) {
         String sql = "SELECT * FROM " + TABLE_NAME + " WHERE id = ?";
         Connection conn = null;
-        
+
         try {
             conn = DatabaseConnection.getConnection();
             PreparedStatement stmt = conn.prepareStatement(sql);
             stmt.setString(1, id);
             ResultSet rs = stmt.executeQuery();
-            
+
             if (rs.next()) {
                 return mapResultSetToDistributor(rs);
             }
-            
+
             rs.close();
             stmt.close();
-            
+
         } catch (SQLException e) {
             e.printStackTrace();
         } finally {
             DatabaseConnection.closeConnection(conn);
         }
-        
+
         return null;
     }
-    
-    /**
-     * Restituisce la lista di tutti i distributori
-     */
+
+    // lista di tutti i distributori
     public List<DistributorMonitoring> findAll() {
         String sql = "SELECT * FROM " + TABLE_NAME;
         List<DistributorMonitoring> distributors = new ArrayList<>();
         Connection conn = null;
-        
+
         try {
             conn = DatabaseConnection.getConnection();
             Statement stmt = conn.createStatement();
             ResultSet rs = stmt.executeQuery(sql);
-            
+
             while (rs.next()) {
                 distributors.add(mapResultSetToDistributor(rs));
             }
-            
+
             rs.close();
             stmt.close();
-            
+
         } catch (SQLException e) {
             e.printStackTrace();
         } finally {
             DatabaseConnection.closeConnection(conn);
         }
-        
+
         return distributors;
     }
-    
-    /**
-     * Elimina un distributore dal database
-     */
+
+    // elimina un distributore
     public boolean delete(String id) {
         String sql = "DELETE FROM " + TABLE_NAME + " WHERE id = ?";
         Connection conn = null;
-        
+
         try {
             conn = DatabaseConnection.getConnection();
             PreparedStatement stmt = conn.prepareStatement(sql);
             stmt.setString(1, id);
             int rowsAffected = stmt.executeUpdate();
             stmt.close();
-            
+
             return rowsAffected > 0;
-            
+
         } catch (SQLException e) {
             e.printStackTrace();
             return false;
@@ -149,14 +142,12 @@ public class DistribotorMonitoringDAO {
             DatabaseConnection.closeConnection(conn);
         }
     }
-    
-    /**
-     * Aggiorna il timestamp dell'ultimo heartbeat ricevuto
-     */
+
+    // aggiorna heartbeat con la data corrente
     public boolean updateHeartbeat(String id) {
         String sql = "UPDATE " + TABLE_NAME + " SET last_heartbeat = ? WHERE id = ?";
         Connection conn = null;
-        
+
         try {
             conn = DatabaseConnection.getConnection();
             PreparedStatement stmt = conn.prepareStatement(sql);
@@ -164,9 +155,9 @@ public class DistribotorMonitoringDAO {
             stmt.setString(2, id);
             int rowsAffected = stmt.executeUpdate();
             stmt.close();
-            
+
             return rowsAffected > 0;
-            
+
         } catch (SQLException e) {
             e.printStackTrace();
             return false;
@@ -174,14 +165,12 @@ public class DistribotorMonitoringDAO {
             DatabaseConnection.closeConnection(conn);
         }
     }
-    
-    /**
-     * Aggiorna lo stato di un distributore
-     */
+
+    // aggiorna stato
     public boolean updateStatus(String id, String status) {
         String sql = "UPDATE " + TABLE_NAME + " SET status = ? WHERE id = ?";
         Connection conn = null;
-        
+
         try {
             conn = DatabaseConnection.getConnection();
             PreparedStatement stmt = conn.prepareStatement(sql);
@@ -189,9 +178,9 @@ public class DistribotorMonitoringDAO {
             stmt.setString(2, id);
             int rowsAffected = stmt.executeUpdate();
             stmt.close();
-            
+
             return rowsAffected > 0;
-            
+
         } catch (SQLException e) {
             e.printStackTrace();
             return false;
@@ -199,61 +188,56 @@ public class DistribotorMonitoringDAO {
             DatabaseConnection.closeConnection(conn);
         }
     }
-    
-    /**
-     * Trova distributori che non hanno inviato heartbeat da un certo numero di minuti
-     * e che non sono in stato SUSPENDED
-     */
+
+    // trova distributori che non hanno heartbear entro un certo numero di minuti
     public List<DistributorMonitoring> findDistributorsWithoutHeartbeat(int minutes) {
-        String sql = "SELECT * FROM " + TABLE_NAME + 
-                     " WHERE status != 'SUSPENDED' " +
-                     " AND (last_heartbeat IS NULL OR last_heartbeat < NOW() + INTERVAL 1 HOUR - INTERVAL ? MINUTE)";
-        
+        String sql = "SELECT * FROM " + TABLE_NAME +
+                " WHERE status != 'SUSPENDED' " + // verifica inoltre che lo stato non sia in manutenzione
+                " AND (last_heartbeat IS NULL OR last_heartbeat < NOW() + INTERVAL 1 HOUR - INTERVAL ? MINUTE)";
+
         List<DistributorMonitoring> distributors = new ArrayList<>();
         Connection conn = null;
-        
+
         try {
             conn = DatabaseConnection.getConnection();
             PreparedStatement stmt = conn.prepareStatement(sql);
             stmt.setInt(1, minutes);
             ResultSet rs = stmt.executeQuery();
-            
+
             while (rs.next()) {
                 distributors.add(mapResultSetToDistributor(rs));
             }
-            
+
             rs.close();
             stmt.close();
             stmt.close();
-            
+
         } catch (SQLException e) {
             e.printStackTrace();
         } finally {
             DatabaseConnection.closeConnection(conn);
         }
-        
+
         return distributors;
     }
-    
-    /**
-     * Metodo helper per mappare un ResultSet in un oggetto DistributorMonitoring
-     */
+
+    // metodo per mappare un ResultSet in un oggetto DistributorMonitoring (model)
     private DistributorMonitoring mapResultSetToDistributor(ResultSet rs) throws SQLException {
         DistributorMonitoring distributor = new DistributorMonitoring();
         distributor.setId(rs.getString("id"));
         distributor.setLocation(rs.getString("location"));
-        
+
         Double latitude = rs.getDouble("latitude");
         distributor.setLatitude(rs.wasNull() ? null : latitude);
-        
+
         Double longitude = rs.getDouble("longitude");
         distributor.setLongitude(rs.wasNull() ? null : longitude);
-        
+
         distributor.setStatus(rs.getString("status"));
-        
+
         Timestamp timestamp = rs.getTimestamp("last_heartbeat");
         distributor.setLastHeartbeat(timestamp != null ? timestamp.toLocalDateTime() : null);
-        
+
         return distributor;
     }
 }

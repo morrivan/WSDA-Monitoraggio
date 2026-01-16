@@ -1,7 +1,7 @@
 package com.ivanmorr.wsda_monitoraggio.servlets;
 
-import com.ivanmorr.wsda_monitoraggio.dao.DistribotorMonitoringDAO;
-import com.ivanmorr.wsda_monitoraggio.models.DistributorMonitoring;
+import com.ivanmorr.wsda_monitoraggio.dto.ApiResponse;
+import com.ivanmorr.wsda_monitoraggio.services.DistributorMonitoringService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -10,14 +10,15 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.time.LocalDateTime;
 
-// il * serve per avere un url che risponde a: /api/monitoring/heartbeat/D001
-// piuttosto che passarlo come parametro: /api/monitoring/heartbeat?id=D001
+/**
+ * Controller per la gestione degli heartbeat dei distributori.
+ * Endpoint: POST /api/monitoring/heartbeat/{distributorId}
+ */
 @WebServlet("/api/monitoring/heartbeat/*")
 public class HeartbeatServlet extends HttpServlet {
 
-    private final DistribotorMonitoringDAO dao = new DistribotorMonitoringDAO();
+    private final DistributorMonitoringService service = new DistributorMonitoringService();
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -27,55 +28,44 @@ public class HeartbeatServlet extends HttpServlet {
         PrintWriter out = resp.getWriter();
 
         try {
-            // id nell'URL non come parametro (es: /api/monitoring/heartbeat/DIST001)
+            // Estrae l'ID dall'URL (es: /api/monitoring/heartbeat/DIST001)
             String pathInfo = req.getPathInfo();
 
             if (pathInfo == null || pathInfo.length() <= 1) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\": false, \"message\": \"ID distributore mancante nell'URL\"}");
+                out.print(ApiResponse.error("ID distributore mancante nell'URL"));
                 return;
             }
 
-            // rimuovi lo slash iniziale
             String distributorId = pathInfo.substring(1);
 
             if (distributorId.trim().isEmpty()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\": false, \"message\": \"ID distributore non valido\"}");
+                out.print(ApiResponse.error("ID distributore non valido"));
                 return;
             }
 
-            DistributorMonitoring distributor = dao.findById(distributorId);
-
-            if (distributor == null) {
+            // Verifica che il distributore esista
+            if (!service.distributorExists(distributorId)) {
                 resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                out.print("{\"success\": false, \"message\": \"Distributore non trovato\", \"distributorId\": \""
-                        + distributorId + "\"}");
+                out.print(ApiResponse.success("Distributore non trovato", "distributorId", distributorId));
                 return;
             }
 
-            // aggiorna heartbeat
-            boolean heartbeatUpdated = dao.updateHeartbeat(distributorId);
+            // Delega al service il processing dell'heartbeat
+            boolean success = service.processHeartbeat(distributorId);
 
-            if (!heartbeatUpdated) {
+            if (success) {
+                resp.setStatus(HttpServletResponse.SC_OK);
+                out.print(ApiResponse.success("Heartbeat ricevuto", "distributorId", distributorId));
+            } else {
                 resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                out.print("{\"success\": false, \"message\": \"Errore durante l'aggiornamento dell'heartbeat\"}");
-                return;
+                out.print(ApiResponse.error("Errore durante l'aggiornamento dell'heartbeat"));
             }
-
-            // se il distributore era in stato FAULT, riportalo ad ACTIVE
-            if ("FAULT".equals(distributor.getStatus())) {
-                dao.updateStatus(distributorId, "ACTIVE");
-            }
-
-            resp.setStatus(HttpServletResponse.SC_OK);
-            out.print("{\"success\": true, \"message\": \"Heartbeat ricevuto\", \"distributorId\": \"" +
-                    distributorId + "\", \"timestamp\": \"" + LocalDateTime.now() + "\"}");
 
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.print("{\"success\": false, \"message\": \"Errore interno del server\", \"error\": \"" +
-                    e.getMessage().replace("\"", "\\\"") + "\"}");
+            out.print(ApiResponse.error("Errore interno del server", e));
             e.printStackTrace();
         }
 

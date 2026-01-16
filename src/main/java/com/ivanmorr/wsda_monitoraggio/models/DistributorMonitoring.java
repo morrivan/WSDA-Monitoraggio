@@ -1,8 +1,10 @@
 package com.ivanmorr.wsda_monitoraggio.models;
 
+import com.ivanmorr.wsda_monitoraggio.utils.JsonBuilder;
+
 import java.time.LocalDateTime;
 
-public class DistributorMonitoring {
+public class DistributorMonitoring implements JsonSerializable {
 
     private String id;
     private String location;
@@ -83,5 +85,22 @@ public class DistributorMonitoring {
                 ", status='" + status + '\'' +
                 ", lastHeartbeat=" + lastHeartbeat +
                 '}';
+    }
+
+    /**
+     * Serializza l'oggetto in formato JSON.
+     */
+    @Override
+    public String toJson() {
+        return new JsonBuilder()
+                .startObject()
+                .add("id", id)
+                .add("location", location)
+                .add("latitude", latitude)
+                .add("longitude", longitude)
+                .add("status", status)
+                .add("lastHeartbeat", lastHeartbeat)
+                .endObject()
+                .toString();
     }
 }

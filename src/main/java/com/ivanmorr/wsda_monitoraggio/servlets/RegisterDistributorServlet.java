@@ -1,7 +1,8 @@
 package com.ivanmorr.wsda_monitoraggio.servlets;
 
-import com.ivanmorr.wsda_monitoraggio.dao.DistribotorMonitoringDAO;
+import com.ivanmorr.wsda_monitoraggio.dto.ApiResponse;
 import com.ivanmorr.wsda_monitoraggio.models.DistributorMonitoring;
+import com.ivanmorr.wsda_monitoraggio.services.DistributorMonitoringService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -10,12 +11,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.time.LocalDateTime;
 
+/**
+ * Controller per la registrazione di nuovi distributori.
+ */
 @WebServlet("/api/monitoring/distributors/register")
 public class RegisterDistributorServlet extends HttpServlet {
 
-    private final DistribotorMonitoringDAO dao = new DistribotorMonitoringDAO();
+    private final DistributorMonitoringService service = new DistributorMonitoringService();
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -25,26 +28,26 @@ public class RegisterDistributorServlet extends HttpServlet {
         PrintWriter out = resp.getWriter();
 
         try {
-            // parametri dalla richiesta
+            // Parametri dalla richiesta
             String distributorId = req.getParameter("distributorId");
             String location = req.getParameter("location");
             String latitudeStr = req.getParameter("latitude");
             String longitudeStr = req.getParameter("longitude");
 
-            // validazione parametri obbligatori
+            // Validazione parametri obbligatori
             if (distributorId == null || distributorId.trim().isEmpty()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\": false, \"message\": \"Il parametro 'distributorId' è obbligatorio\"}");
+                out.print(ApiResponse.error("Il parametro 'distributorId' è obbligatorio"));
                 return;
             }
 
             if (location == null || location.trim().isEmpty()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\": false, \"message\": \"Il parametro 'location' è obbligatorio\"}");
+                out.print(ApiResponse.error("Il parametro 'location' è obbligatorio"));
                 return;
             }
 
-            // opzionali
+            // Parsing parametri opzionali
             Double latitude = null;
             Double longitude = null;
 
@@ -57,60 +60,32 @@ public class RegisterDistributorServlet extends HttpServlet {
                 }
             } catch (NumberFormatException e) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\": false, \"message\": \"Formato non valido per latitude o longitude\"}");
+                out.print(ApiResponse.error("Formato non valido per latitude o longitude"));
                 return;
             }
 
-            // verifica se il distributore esiste già
-            DistributorMonitoring existing = dao.findById(distributorId);
+            // Verifica se il distributore esiste già (per determinare se è update o create)
+            boolean isUpdate = service.distributorExists(distributorId);
 
-            if (existing != null) {
-                // aggiorna i dati se esiste
-                existing.setLocation(location);
-                existing.setLatitude(latitude);
-                existing.setLongitude(longitude);
-                existing.setStatus("ACTIVE");
-                existing.setLastHeartbeat(LocalDateTime.now());
+            // Delega al service la registrazione
+            DistributorMonitoring result = service.registerDistributor(distributorId, location, latitude, longitude);
 
-                boolean success = dao.save(existing);
-
-                if (success) {
+            if (result != null) {
+                if (isUpdate) {
                     resp.setStatus(HttpServletResponse.SC_OK);
-                    out.print(
-                            "{\"success\": true, \"message\": \"Distributore aggiornato con successo\", \"distributorId\": \""
-                                    + distributorId + "\"}");
+                    out.print(ApiResponse.success("Distributore aggiornato con successo", "distributorId", distributorId));
                 } else {
-                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                    out.print("{\"success\": false, \"message\": \"Errore durante l'aggiornamento del distributore\"}");
+                    resp.setStatus(HttpServletResponse.SC_CREATED);
+                    out.print(ApiResponse.success("Distributore registrato con successo", "distributorId", distributorId));
                 }
             } else {
-                // crea un nuovo distributore
-                DistributorMonitoring distributor = new DistributorMonitoring();
-                distributor.setId(distributorId);
-                distributor.setLocation(location);
-                distributor.setLatitude(latitude);
-                distributor.setLongitude(longitude);
-                distributor.setStatus("ACTIVE");
-                distributor.setLastHeartbeat(LocalDateTime.now());
-
-                boolean success = dao.save(distributor);
-
-                if (success) {
-                    resp.setStatus(HttpServletResponse.SC_CREATED);
-                    out.print(
-                            "{\"success\": true, \"message\": \"Distributore registrato con successo\", \"distributorId\": \""
-                                    + distributorId + "\"}");
-                } else {
-                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                    out.print(
-                            "{\"success\": false, \"message\": \"Errore durante la registrazione del distributore\"}");
-                }
+                resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                out.print(ApiResponse.error("Errore durante la registrazione del distributore"));
             }
 
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.print("{\"success\": false, \"message\": \"Errore interno del server\", \"error\": \"" +
-                    e.getMessage().replace("\"", "\\\"") + "\"}");
+            out.print(ApiResponse.error("Errore interno del server", e));
             e.printStackTrace();
         }
 

@@ -1,7 +1,9 @@
 package com.ivanmorr.wsda_monitoraggio.servlets;
 
-import com.ivanmorr.wsda_monitoraggio.dao.DistribotorMonitoringDAO;
+import com.ivanmorr.wsda_monitoraggio.dto.ApiResponse;
 import com.ivanmorr.wsda_monitoraggio.models.DistributorMonitoring;
+import com.ivanmorr.wsda_monitoraggio.services.DistributorMonitoringService;
+import com.ivanmorr.wsda_monitoraggio.utils.JsonBuilder;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -14,10 +16,13 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
+/**
+ * Controller di test per verificare i distributori guasti.
+ */
 @WebServlet("/api/test/faulty-distributors")
 public class TestFaultyDistributorsServlet extends HttpServlet {
     
-    private final DistribotorMonitoringDAO dao = new DistribotorMonitoringDAO();
+    private final DistributorMonitoringService service = new DistributorMonitoringService();
     
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -27,101 +32,88 @@ public class TestFaultyDistributorsServlet extends HttpServlet {
         PrintWriter out = resp.getWriter();
         
         try {
-            // Parametro opzionale per specificare i minuti (default 3)
+            // Parametro opzionale per specificare i minuti (default dal service)
             String minutesParam = req.getParameter("minutes");
-            int minutes = 3;
+            int minutes = service.getHeartbeatTimeoutMinutes();
             
             if (minutesParam != null && !minutesParam.isEmpty()) {
                 try {
                     minutes = Integer.parseInt(minutesParam);
                 } catch (NumberFormatException e) {
-                    minutes = 3;
+                    // Usa il default
                 }
             }
             
             LocalDateTime now = LocalDateTime.now();
             LocalDateTime thresholdTime = now.minusMinutes(minutes);
             
-            // Trova tutti i distributori
-            List<DistributorMonitoring> allDistributors = dao.findAll();
+            // Usa il service per ottenere i dati
+            List<DistributorMonitoring> allDistributors = service.findAll();
+            List<DistributorMonitoring> faultyDistributors = service.findDistributorsWithoutHeartbeat(minutes);
             
-            // Trova distributori senza heartbeat
-            List<DistributorMonitoring> faultyDistributors = dao.findDistributorsWithoutHeartbeat(minutes);
-            
-            // Costruisci risposta JSON dettagliata
-            StringBuilder json = new StringBuilder();
-            json.append("{\n");
-            json.append("  \"currentTime\": \"").append(now).append("\",\n");
-            json.append("  \"thresholdMinutes\": ").append(minutes).append(",\n");
-            json.append("  \"thresholdTime\": \"").append(thresholdTime).append("\",\n");
-            json.append("  \"totalDistributors\": ").append(allDistributors.size()).append(",\n");
-            json.append("  \"faultyCount\": ").append(faultyDistributors.size()).append(",\n");
-            json.append("  \"allDistributors\": [\n");
-            
-            // Mostra TUTTI i distributori con dettagli
+            // Costruisci JSON per tutti i distributori con dettagli diagnostici
+            StringBuilder allDistributorsJson = new StringBuilder();
+            allDistributorsJson.append("[");
             for (int i = 0; i < allDistributors.size(); i++) {
                 DistributorMonitoring d = allDistributors.get(i);
-                json.append("    {\n");
-                json.append("      \"id\": \"").append(d.getId()).append("\",\n");
-                json.append("      \"location\": \"").append(d.getLocation()).append("\",\n");
-                json.append("      \"status\": \"").append(d.getStatus()).append("\",\n");
-                json.append("      \"lastHeartbeat\": ");
+                Long minutesSinceHeartbeat = null;
+                boolean shouldBeFaulty = false;
                 
                 if (d.getLastHeartbeat() != null) {
-                    json.append("\"").append(d.getLastHeartbeat()).append("\",\n");
-                    
-                    long minutesSinceHeartbeat = ChronoUnit.MINUTES.between(d.getLastHeartbeat(), now);
-                    json.append("      \"minutesSinceHeartbeat\": ").append(minutesSinceHeartbeat).append(",\n");
-                    json.append("      \"shouldBeFaulty\": ").append(minutesSinceHeartbeat >= minutes && !"SUSPENDED".equals(d.getStatus())).append("\n");
+                    minutesSinceHeartbeat = ChronoUnit.MINUTES.between(d.getLastHeartbeat(), now);
+                    shouldBeFaulty = minutesSinceHeartbeat >= minutes && !"SUSPENDED".equals(d.getStatus());
                 } else {
-                    json.append("null,\n");
-                    json.append("      \"minutesSinceHeartbeat\": null,\n");
-                    json.append("      \"shouldBeFaulty\": ").append(!"SUSPENDED".equals(d.getStatus())).append("\n");
+                    shouldBeFaulty = !"SUSPENDED".equals(d.getStatus());
                 }
                 
-                json.append("    }");
+                JsonBuilder distributorJson = new JsonBuilder()
+                        .startObject()
+                        .add("id", d.getId())
+                        .add("location", d.getLocation())
+                        .add("status", d.getStatus())
+                        .add("lastHeartbeat", d.getLastHeartbeat())
+                        .add("minutesSinceHeartbeat", minutesSinceHeartbeat)
+                        .add("shouldBeFaulty", shouldBeFaulty)
+                        .endObject();
+                
+                allDistributorsJson.append(distributorJson.toString());
                 if (i < allDistributors.size() - 1) {
-                    json.append(",");
+                    allDistributorsJson.append(",");
                 }
-                json.append("\n");
             }
+            allDistributorsJson.append("]");
             
-            json.append("  ],\n");
-            json.append("  \"faultyDistributors\": [\n");
-            
-            // Mostra solo quelli considerati guasti dalla query
+            // Costruisci JSON per distributori guasti
+            StringBuilder faultyJson = new StringBuilder();
+            faultyJson.append("[");
             for (int i = 0; i < faultyDistributors.size(); i++) {
-                DistributorMonitoring d = faultyDistributors.get(i);
-                json.append("    {\n");
-                json.append("      \"id\": \"").append(d.getId()).append("\",\n");
-                json.append("      \"location\": \"").append(d.getLocation()).append("\",\n");
-                json.append("      \"status\": \"").append(d.getStatus()).append("\",\n");
-                json.append("      \"lastHeartbeat\": ");
-                
-                if (d.getLastHeartbeat() != null) {
-                    json.append("\"").append(d.getLastHeartbeat()).append("\"");
-                } else {
-                    json.append("null");
-                }
-                
-                json.append("\n");
-                json.append("    }");
+                faultyJson.append(faultyDistributors.get(i).toJson());
                 if (i < faultyDistributors.size() - 1) {
-                    json.append(",");
+                    faultyJson.append(",");
                 }
-                json.append("\n");
             }
+            faultyJson.append("]");
             
-            json.append("  ]\n");
-            json.append("}");
+            // Risposta completa
+            String response = new JsonBuilder()
+                    .startObject()
+                    .add("success", true)
+                    .add("currentTime", now)
+                    .add("thresholdMinutes", minutes)
+                    .add("thresholdTime", thresholdTime)
+                    .add("totalDistributors", allDistributors.size())
+                    .add("faultyCount", faultyDistributors.size())
+                    .key("allDistributors").rawValue(allDistributorsJson.toString())
+                    .key("faultyDistributors").rawValue(faultyJson.toString())
+                    .endObject()
+                    .toString();
             
             resp.setStatus(HttpServletResponse.SC_OK);
-            out.print(json.toString());
+            out.print(response);
             
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.print("{\"success\": false, \"message\": \"Errore interno del server\", \"error\": \"" + 
-                     e.getMessage().replace("\"", "\\\"") + "\"}");
+            out.print(ApiResponse.error("Errore interno del server", e));
             e.printStackTrace();
         }
         

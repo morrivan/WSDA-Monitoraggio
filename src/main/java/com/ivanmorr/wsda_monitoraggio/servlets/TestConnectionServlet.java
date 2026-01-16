@@ -1,6 +1,8 @@
 package com.ivanmorr.wsda_monitoraggio.servlets;
 
+import com.ivanmorr.wsda_monitoraggio.dto.ApiResponse;
 import com.ivanmorr.wsda_monitoraggio.utils.DatabaseConnection;
+import com.ivanmorr.wsda_monitoraggio.utils.JsonBuilder;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -13,7 +15,11 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.LocalDateTime;
 
+/**
+ * Controller per testare la connessione al database.
+ */
 @WebServlet("/api/test-connection")
 public class TestConnectionServlet extends HttpServlet {
     
@@ -26,10 +32,8 @@ public class TestConnectionServlet extends HttpServlet {
         Connection connection = null;
         
         try {
-            // Tenta di ottenere la connessione
             connection = DatabaseConnection.getConnection();
             
-            // Ottieni metadata del database
             DatabaseMetaData metaData = connection.getMetaData();
             String dbName = metaData.getDatabaseProductName();
             String dbVersion = metaData.getDatabaseProductVersion();
@@ -46,40 +50,35 @@ public class TestConnectionServlet extends HttpServlet {
             rs.close();
             stmt.close();
             
-            // Costruisci risposta JSON
-            StringBuilder json = new StringBuilder();
-            json.append("{\n");
-            json.append("  \"success\": true,\n");
-            json.append("  \"message\": \"Connessione al database riuscita!\",\n");
-            json.append("  \"database\": {\n");
-            json.append("    \"product\": \"").append(dbName).append("\",\n");
-            json.append("    \"version\": \"").append(dbVersion).append("\",\n");
-            json.append("    \"url\": \"").append(url).append("\",\n");
-            json.append("    \"currentDatabase\": \"wsda_monitoring\",\n");
-            json.append("    \"exists\": ").append(databaseExists).append("\n");
-            json.append("  }\n");
-            json.append("}");
+            // Costruisci risposta JSON con JsonBuilder
+            String databaseInfo = new JsonBuilder()
+                    .startObject()
+                    .add("product", dbName)
+                    .add("version", dbVersion)
+                    .add("url", url)
+                    .add("currentDatabase", "wsda_monitoring")
+                    .add("exists", databaseExists)
+                    .endObject()
+                    .toString();
+            
+            String response = new JsonBuilder()
+                    .startObject()
+                    .add("success", true)
+                    .add("message", "Connessione al database riuscita!")
+                    .add("timestamp", LocalDateTime.now())
+                    .key("database").rawValue(databaseInfo)
+                    .endObject()
+                    .toString();
             
             resp.setStatus(HttpServletResponse.SC_OK);
-            out.print(json.toString());
+            out.print(response);
             
         } catch (Exception e) {
-            // Errore nella connessione
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            
-            StringBuilder json = new StringBuilder();
-            json.append("{\n");
-            json.append("  \"success\": false,\n");
-            json.append("  \"message\": \"Errore durante la connessione al database\",\n");
-            json.append("  \"error\": \"").append(e.getMessage().replace("\"", "\\\"")).append("\",\n");
-            json.append("  \"errorType\": \"").append(e.getClass().getSimpleName()).append("\"\n");
-            json.append("}");
-            
-            out.print(json.toString());
+            out.print(ApiResponse.error("Errore durante la connessione al database", e));
             e.printStackTrace();
             
         } finally {
-            // Chiudi la connessione
             DatabaseConnection.closeConnection(connection);
         }
         

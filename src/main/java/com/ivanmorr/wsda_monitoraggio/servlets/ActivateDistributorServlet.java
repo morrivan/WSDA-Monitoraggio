@@ -1,7 +1,7 @@
 package com.ivanmorr.wsda_monitoraggio.servlets;
 
-import com.ivanmorr.wsda_monitoraggio.dao.DistribotorMonitoringDAO;
-import com.ivanmorr.wsda_monitoraggio.models.DistributorMonitoring;
+import com.ivanmorr.wsda_monitoraggio.dto.ApiResponse;
+import com.ivanmorr.wsda_monitoraggio.services.DistributorMonitoringService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -10,16 +10,17 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.util.Arrays;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
-// l'endpoint sarà del tipo: POST /api/monitoring/distributors/activate/D001?status=SUSPENDED
-// in status ci andrà uno stato presente nella enum degli stati possibili
+/**
+ * Controller per l'attivazione/cambio stato dei distributori.
+ * Endpoint: POST /api/monitoring/distributors/activate/{distributorId}?status=ACTIVE|INACTIVE|SUSPENDED|FAULT
+ */
 @WebServlet("/api/monitoring/distributors/activate/*")
 public class ActivateDistributorServlet extends HttpServlet {
 
-    private final DistribotorMonitoringDAO dao = new DistribotorMonitoringDAO();
-    private static final List<String> VALID_STATUSES = Arrays.asList("ACTIVE", "INACTIVE", "SUSPENDED", "FAULT");
+    private final DistributorMonitoringService service = new DistributorMonitoringService();
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -33,7 +34,7 @@ public class ActivateDistributorServlet extends HttpServlet {
 
             if (pathInfo == null || pathInfo.length() <= 1) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\": false, \"message\": \"ID distributore mancante nell'URL\"}");
+                out.print(ApiResponse.error("ID distributore mancante nell'URL"));
                 return;
             }
 
@@ -41,11 +42,11 @@ public class ActivateDistributorServlet extends HttpServlet {
 
             if (distributorId.trim().isEmpty()) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"success\": false, \"message\": \"ID distributore non valido\"}");
+                out.print(ApiResponse.error("ID distributore non valido"));
                 return;
             }
 
-            // leggi il nuovo stato dal parametro (default: ACTIVE)
+            // Leggi il nuovo stato dal parametro (default: ACTIVE)
             String newStatus = req.getParameter("status");
 
             if (newStatus == null || newStatus.trim().isEmpty()) {
@@ -54,42 +55,39 @@ public class ActivateDistributorServlet extends HttpServlet {
                 newStatus = newStatus.trim().toUpperCase();
             }
 
-            // Valida lo stato
-            if (!VALID_STATUSES.contains(newStatus)) {
+            // Valida lo stato tramite il service
+            if (!service.isValidStatus(newStatus)) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print(
-                        "{\"success\": false, \"message\": \"Stato non valido. Stati consentiti: ACTIVE, INACTIVE, SUSPENDED, FAULT\"}");
+                out.print(ApiResponse.error("Stato non valido. Stati consentiti: ACTIVE, INACTIVE, SUSPENDED, FAULT"));
                 return;
             }
 
-            DistributorMonitoring distributor = dao.findById(distributorId);
-
-            if (distributor == null) {
+            // Verifica che il distributore esista
+            if (!service.distributorExists(distributorId)) {
                 resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                out.print("{\"success\": false, \"message\": \"Distributore non trovato\", \"distributorId\": \""
-                        + distributorId + "\"}");
+                out.print(ApiResponse.success("Distributore non trovato", "distributorId", distributorId));
                 return;
             }
 
-            String oldStatus = distributor.getStatus();
+            // Delega al service l'aggiornamento dello stato
+            String[] result = service.updateDistributorStatus(distributorId, newStatus);
 
-            boolean updated = dao.updateStatus(distributorId, newStatus);
+            if (result != null) {
+                Map<String, String> fields = new HashMap<>();
+                fields.put("distributorId", distributorId);
+                fields.put("oldStatus", result[0]);
+                fields.put("newStatus", result[1]);
 
-            if (updated) {
                 resp.setStatus(HttpServletResponse.SC_OK);
-                out.print("{\"success\": true, \"message\": \"Stato distributore aggiornato con successo\", " +
-                        "\"distributorId\": \"" + distributorId + "\", " +
-                        "\"oldStatus\": \"" + oldStatus + "\", " +
-                        "\"newStatus\": \"" + newStatus + "\"}");
+                out.print(ApiResponse.success("Stato distributore aggiornato con successo", fields));
             } else {
                 resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                out.print("{\"success\": false, \"message\": \"Errore durante l'aggiornamento dello stato\"}");
+                out.print(ApiResponse.error("Errore durante l'aggiornamento dello stato"));
             }
 
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.print("{\"success\": false, \"message\": \"Errore interno del server\", \"error\": \"" +
-                    e.getMessage().replace("\"", "\\\"") + "\"}");
+            out.print(ApiResponse.error("Errore interno del server", e));
             e.printStackTrace();
         }
 

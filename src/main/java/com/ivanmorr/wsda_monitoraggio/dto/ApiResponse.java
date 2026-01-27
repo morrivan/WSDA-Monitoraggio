@@ -18,11 +18,11 @@ public class ApiResponse {
      */
     public static String success(String message) {
         return new JsonBuilder()
-                .startObject()
+                .startObject() // apre {}
                 .add("success", true)
                 .add("message", message)
                 .add("timestamp", LocalDateTime.now())
-                .endObject()
+                .endObject() // chiude {}
                 .toString();
     }
 
@@ -89,8 +89,9 @@ public class ApiResponse {
     }
 
     /**
-     * Genera una risposta di successo con una lista di oggetti serializzabili.
+     * Genera una risposta di successo con una lista di oggetti serializzabili (array).
      */
+    // stiamo dicendo che il generic T, deve essere un qualunque tipo che estende JsonSerializable
     public static <T extends JsonSerializable> String successWithList(List<T> items, String listName) {
         JsonBuilder builder = new JsonBuilder()
                 .startObject()

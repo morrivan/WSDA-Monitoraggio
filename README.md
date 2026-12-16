@@ -2,7 +2,7 @@
 
 A small Jakarta EE (Servlet) REST service that keeps track of the health of a fleet of coffee vending machines. Machines send periodic *heartbeats*; machines that go silent are automatically flagged as faulty.
 
-It is the monitoring companion of **[WSDA Project](https://github.com/morrivan/WSDA-Project)**, a Spring Boot application that manages users, purchases and maintenance. Built for the course *Web System Design and Architecture* (2025/26), University of Palermo.
+It is the monitoring companion of **[WSDA Project](https://github.com/morrivan/WSDA-Project)**, a Spring Boot application that manages users, purchases and maintenance. Built for the course *Web System Design and Architecture* (a.y. 2025/26), University of Palermo, taught by Prof. M. La Cascia.
 
 ## What it does
 
@@ -93,3 +93,7 @@ Deploy `target/wsda_monitoraggio-1.0-SNAPSHOT.war` to your servlet container. WS
 `http://localhost:8081/wsda_monitoraggio_war_exploded/api/monitoring` by default; you can change it with its `MONITORING_SERVICE_URL` variable.
 
 Verify the setup with `GET /api/test-connection`.
+
+## License
+
+Released under the [MIT License](LICENSE).
